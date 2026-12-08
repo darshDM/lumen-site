@@ -16,6 +16,16 @@ import { topics } from './config/questions.js';
 import { company } from './config/company.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
+
+// Load .env (simple KEY=value lines) without extra dependencies. Real environment variables win.
+try {
+  for (const line of fs.readFileSync(path.join(DIR, '.env'), 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!m || line.trim().startsWith('#')) continue;
+    const val = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (process.env[m[1]] === undefined || process.env[m[1]] === '') process.env[m[1]] = val;
+  }
+} catch { /* no .env file: fine */ }
 const PUBLIC = path.join(DIR, 'public');
 const DATA_FILE = path.join(DIR, 'data', 'leads.json');
 const PORT = Number(process.env.PORT) || 3000;
@@ -197,6 +207,6 @@ function finalize(lead) {
 }
 
 server.listen(PORT, () => {
-  console.log(`Lead triage voice agent on http://localhost:${PORT}`);
-  if (!process.env.DEEPGRAM_API_KEY) console.warn('Warning: DEEPGRAM_API_KEY is not set (copy .env.example to .env).');
+  console.log(`Lead triage voice agent running: open http://localhost:${PORT} in Chrome`);
+  if (!process.env.DEEPGRAM_API_KEY) console.warn('Warning: DEEPGRAM_API_KEY is not set. Copy .env.example to .env and add your key.');
 });

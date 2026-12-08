@@ -10,11 +10,16 @@ real-time connection with barge-in (you can interrupt the agent).
 
 ## Run it
 
+**Full step-by-step guide for Mac and Windows, with troubleshooting: [SETUP.md](SETUP.md).**
+
+Quick version. First create `.env` from `.env.example` and paste your `DEEPGRAM_API_KEY`. Then:
+
 ```bash
-cd voice-agent
-cp .env.example .env        # paste your DEEPGRAM_API_KEY
-npm install
-npm start                   # http://localhost:3000
+# Docker
+docker compose up --build
+
+# or Node.js 18+
+npm install && npm start
 ```
 
 Open http://localhost:3000 in Chrome, **wear headphones** (so the agent doesn't hear itself), fill in

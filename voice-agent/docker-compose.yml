@@ -1,0 +1,14 @@
+services:
+  voice-agent:
+    build: .
+    image: lead-triage-voice-agent
+    container_name: lead-triage-voice-agent
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - PORT=3000
+    volumes:
+      - ./data:/app/data          # leads persist on your laptop in ./data/leads.json
+    restart: unless-stopped

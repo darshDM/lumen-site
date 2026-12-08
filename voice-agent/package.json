@@ -5,11 +5,11 @@
   "description": "Browser voice agent (Deepgram Voice Agent API) that calls inbound IT-services leads, has a natural discovery conversation, and ranks them by priority.",
   "type": "module",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
+    "start": "node server.js",
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20.12"
+    "node": ">=18"
   },
   "dependencies": {
     "ws": "^8.18.0"
