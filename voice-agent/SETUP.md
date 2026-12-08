@@ -120,6 +120,9 @@ After editing, restart: `Ctrl + C`, then `npm start`, or `docker compose up --bu
 | Other Deepgram error in the transcript | Check the terminal/logs for the full message. If it mentions a setting or model name, adjust `buildSettings()` in `agent.js` or the model names in `.env`. |
 | Browser never asks for the microphone / "Microphone permission is needed" | Click the lock icon in the address bar → allow Microphone → reload. On Mac, also allow Chrome under *System Settings → Privacy & Security → Microphone*. |
 | Agent keeps interrupting itself | Use headphones. |
+| Agent replies while you're only pausing | Check that `.env` has `LISTEN_MODEL=flux-general-en` (an older `.env` may say `nova-3`). The server log should say `call started (Flux turn detection)`. Still too eager? Raise `EOT_THRESHOLD` to `0.85` or `0.9`. |
+| Agent is slow to reply after you finish | Lower `EOT_THRESHOLD` to `0.7`. |
+| Agent still sounds scripted | Try another voice (`VOICE_MODEL`), or a stronger LLM via `THINK_MODEL` if Deepgram lists one for your account. Tone rules are in `buildPrompt()` in `agent.js`. |
 | Agent doesn't hear you | Check Chrome is using the right mic: lock icon → Site settings, or `chrome://settings/content/microphone`. |
 | "Port 3000 is already in use" | Set `PORT=3001` in `.env` (for Docker, change the compose port mapping to `"3001:3000"`) and open http://localhost:3001. |
 | Want to demo to someone on another computer | The mic only works on `localhost` or HTTPS. Use a tunnel such as `ngrok http 3000` or `cloudflared tunnel --url http://localhost:3000` and share the https link. |

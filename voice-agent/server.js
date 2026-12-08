@@ -121,72 +121,103 @@ wss.on('connection', (client, req) => {
   // Fresh call: reset what we learned last time.
   Object.assign(lead, { status: 'in_call', profile: {}, transcript: [], assessment: null, callStartedAt: new Date().toISOString() });
 
-  const dg = new WebSocket(DEEPGRAM_URL, { headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}` } });
+  let dg = null;
   let ready = false;
-  const keepAlive = setInterval(() => dg.readyState === WebSocket.OPEN && dg.send(JSON.stringify({ type: 'KeepAlive' })), 8000);
+  let fellBack = false;
+  let closed = false;
+  const keepAlive = setInterval(() => dg?.readyState === WebSocket.OPEN && dg.send(JSON.stringify({ type: 'KeepAlive' })), 8000);
+  const usingFlux = () => !fellBack && (process.env.LISTEN_MODEL || 'flux-general-en').startsWith('flux');
 
-  dg.on('unexpected-response', (_r, resp) => {
-    const hint = resp.statusCode === 401 || resp.statusCode === 403 ? ' Check your Deepgram API key.' : '';
-    toClient({ type: 'error', message: `Deepgram refused the connection (HTTP ${resp.statusCode}).${hint}` });
-    client.close();
-  });
-  dg.on('error', (e) => { toClient({ type: 'error', message: `Deepgram connection error: ${e.message}` }); client.close(); });
+  // If Deepgram rejects the Flux settings before the call starts, reconnect once with nova-3.
+  function fallBack(reason) {
+    if (ready || fellBack || closed || !usingFlux()) return false;
+    console.warn(`Flux turn detection not accepted (${reason}). Retrying with nova-3.`);
+    toClient({ type: 'notice', message: 'Smart turn detection unavailable on this account; using standard mode.' });
+    fellBack = true;
+    const old = dg;
+    old.removeAllListeners();
+    old.on('error', () => {});
+    try { old.terminate(); } catch {}
+    connect();
+    return true;
+  }
 
-  dg.on('message', (data, isBinary) => {
-    if (isBinary) { if (client.readyState === WebSocket.OPEN) client.send(data, { binary: true }); return; }
-    let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
+  function connect() {
+    dg = new WebSocket(DEEPGRAM_URL, { headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}` } });
 
-    switch (msg.type) {
-      case 'Welcome':
-        dg.send(JSON.stringify(buildSettings(lead)));
-        break;
-      case 'SettingsApplied':
-        ready = true;
-        toClient({ type: 'ready' });
-        break;
-      case 'ConversationText':
-        lead.transcript.push({ role: msg.role, content: msg.content, at: new Date().toISOString() });
-        toClient({ type: 'transcript', role: msg.role, content: msg.content });
-        break;
-      case 'UserStartedSpeaking':
-        toClient({ type: 'user_speaking' }); // browser stops agent audio (barge-in)
-        break;
-      case 'AgentThinking':
-        toClient({ type: 'thinking' });
-        break;
-      case 'AgentStartedSpeaking':
-        toClient({ type: 'agent_speaking' });
-        break;
-      case 'AgentAudioDone':
-        toClient({ type: 'agent_done' });
-        break;
-      case 'FunctionCallRequest':
-        for (const fn of msg.functions || []) {
-          let args = {};
-          try { args = typeof fn.arguments === 'string' ? JSON.parse(fn.arguments || '{}') : fn.arguments || {}; } catch {}
-          const { reply, event } = handleFunctionCall(lead, fn.name, args);
-          dg.send(JSON.stringify({ type: 'FunctionCallResponse', id: fn.id, name: fn.name, content: reply }));
-          if (event) toClient(event);
-          console.log(`[${lead.inquiry.name || lead.id}] fn ${fn.name}`, JSON.stringify(args));
-        }
-        break;
-      case 'Error':
-        console.error('Deepgram error:', msg);
-        toClient({ type: 'error', message: msg.description || msg.message || 'Deepgram error' });
-        break;
-      case 'Warning':
-        console.warn('Deepgram warning:', msg);
-        break;
-    }
-  });
+    dg.on('unexpected-response', (_r, resp) => {
+      const hint = resp.statusCode === 401 || resp.statusCode === 403 ? ' Check your Deepgram API key.' : '';
+      toClient({ type: 'error', message: `Deepgram refused the connection (HTTP ${resp.statusCode}).${hint}` });
+      client.close();
+    });
+    dg.on('error', (e) => { toClient({ type: 'error', message: `Deepgram connection error: ${e.message}` }); client.close(); });
+    dg.on('close', (code, reason) => {
+      if (closed) return;
+      if (fallBack(`closed ${code} ${reason}`)) return;
+      if (!ready) toClient({ type: 'error', message: `Deepgram closed the connection (${code}${reason ? ': ' + reason : ''}).` });
+      client.close();
+    });
+
+    dg.on('message', (data, isBinary) => {
+      if (isBinary) { if (client.readyState === WebSocket.OPEN) client.send(data, { binary: true }); return; }
+      let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
+
+      switch (msg.type) {
+        case 'Welcome':
+          dg.send(JSON.stringify(buildSettings(lead, process.env, { forceFallback: fellBack })));
+          break;
+        case 'SettingsApplied':
+          ready = true;
+          console.log(`[${lead.inquiry.name || lead.id}] call started (${usingFlux() ? 'Flux turn detection' : 'nova-3'})`);
+          toClient({ type: 'ready' });
+          break;
+        case 'ConversationText':
+          lead.transcript.push({ role: msg.role, content: msg.content, at: new Date().toISOString() });
+          toClient({ type: 'transcript', role: msg.role, content: msg.content });
+          break;
+        case 'UserStartedSpeaking':
+          toClient({ type: 'user_speaking' }); // browser stops agent audio (barge-in)
+          break;
+        case 'AgentThinking':
+          toClient({ type: 'thinking' });
+          break;
+        case 'AgentStartedSpeaking':
+          toClient({ type: 'agent_speaking' });
+          break;
+        case 'AgentAudioDone':
+          toClient({ type: 'agent_done' });
+          break;
+        case 'FunctionCallRequest':
+          for (const fn of msg.functions || []) {
+            let args = {};
+            try { args = typeof fn.arguments === 'string' ? JSON.parse(fn.arguments || '{}') : fn.arguments || {}; } catch {}
+            const { reply, event } = handleFunctionCall(lead, fn.name, args);
+            dg.send(JSON.stringify({ type: 'FunctionCallResponse', id: fn.id, name: fn.name, content: reply }));
+            if (event) toClient(event);
+            console.log(`[${lead.inquiry.name || lead.id}] fn ${fn.name}`, JSON.stringify(args));
+          }
+          break;
+        case 'Error':
+          console.error('Deepgram error:', msg);
+          if (fallBack(msg.description || msg.code || 'error')) return;
+          toClient({ type: 'error', message: msg.description || msg.message || 'Deepgram error' });
+          break;
+        case 'Warning':
+          console.warn('Deepgram warning:', msg);
+          break;
+      }
+    });
+  }
+  connect();
 
   client.on('message', (data, isBinary) => {
-    if (isBinary && ready && dg.readyState === WebSocket.OPEN) dg.send(data, { binary: true });
+    if (isBinary && ready && dg?.readyState === WebSocket.OPEN) dg.send(data, { binary: true });
   });
 
   client.on('close', () => {
+    closed = true;
     clearInterval(keepAlive);
-    if (dg.readyState === WebSocket.OPEN || dg.readyState === WebSocket.CONNECTING) dg.terminate();
+    if (dg && (dg.readyState === WebSocket.OPEN || dg.readyState === WebSocket.CONNECTING)) dg.terminate();
     finalize(lead);
   });
 });

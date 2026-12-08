@@ -90,6 +90,7 @@ async function startCall(lead) {
         setState('speaking', 'Wrapping up…');
         setTimeout(() => hangUp(), player.remaining() * 1000 + 700);
         break;
+      case 'notice': sys(msg.message); break;
       case 'error': sys(msg.message, true); break;
     }
   };
