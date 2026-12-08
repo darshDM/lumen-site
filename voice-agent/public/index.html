@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lead Triage Voice Agent</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="dot"></span> Lead Triage Agent <span class="muted" id="companyName"></span></div>
+    <nav class="tabs">
+      <button class="tab active" data-view="call">Call</button>
+      <button class="tab" data-view="queue">Lead queue <span id="queueCount" class="pill">0</span></button>
+    </nav>
+  </header>
+
+  <div id="keyWarning" class="banner" hidden>
+    No Deepgram API key on the server. Copy <code>.env.example</code> to <code>.env</code>, add <code>DEEPGRAM_API_KEY</code>, and restart.
+  </div>
+
+  <!-- CALL VIEW -->
+  <main id="view-call" class="grid">
+    <section class="card">
+      <h2>1 · New inquiry</h2>
+      <p class="muted small">Simulates a lead from the website form. Then play the prospect on the call.</p>
+      <div class="presets">
+        <span class="muted small">Sample:</span>
+        <button type="button" class="chip" data-preset="serious">Serious buyer</button>
+        <button type="button" class="chip" data-preset="shopper">Price shopper</button>
+        <button type="button" class="chip" data-preset="tester">Just testing</button>
+      </div>
+      <form id="inquiryForm">
+        <label>Name<input name="name" required placeholder="Priya Shah" /></label>
+        <div class="row">
+          <label>Company<input name="company" placeholder="Acme Logistics" /></label>
+          <label>Email<input name="email" type="email" placeholder="priya@acme.com" /></label>
+        </div>
+        <label>Service
+          <select name="service">
+            <option>Custom web application</option>
+            <option>Mobile app</option>
+            <option>AI / automation</option>
+            <option>Cloud & DevOps</option>
+            <option>Dedicated team</option>
+            <option>Maintenance & support</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>Message<textarea name="message" rows="4" placeholder="What did they write in the form?"></textarea></label>
+        <button class="btn primary" type="submit" id="startBtn">Start call</button>
+      </form>
+    </section>
+
+    <section class="card call">
+      <h2>2 · Conversation</h2>
+      <div class="stage">
+        <div id="orb" class="orb idle"><div class="ring"></div></div>
+        <div id="status" class="status">Ready</div>
+        <button class="btn danger" id="endBtn" hidden>End call</button>
+      </div>
+      <div id="transcript" class="transcript">
+        <p class="muted small empty">Submit an inquiry to start a call. Use headphones so the agent doesn't hear itself.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3 · What the agent learned</h2>
+      <div class="coverage">
+        <div class="bar"><div id="coverageFill"></div></div>
+        <span id="coverageText" class="small muted">0 / 10 topics</span>
+      </div>
+      <ul id="topicList" class="topics"></ul>
+      <div id="resultBox" class="result" hidden></div>
+    </section>
+  </main>
+
+  <!-- QUEUE VIEW -->
+  <main id="view-queue" class="queue" hidden>
+    <section class="card wide">
+      <div class="queue-head">
+        <h2>Prioritised leads</h2>
+        <span class="muted small">Sorted by score. Nobody is rejected; priority only sets the order of follow-up.</span>
+      </div>
+      <table class="leads">
+        <thead><tr><th>Priority</th><th>Score</th><th>Lead</th><th>Service</th><th>Agent read</th><th>Summary</th><th>Next action</th><th></th></tr></thead>
+        <tbody id="leadRows"></tbody>
+      </table>
+      <p id="emptyQueue" class="muted small">No leads yet.</p>
+    </section>
+  </main>
+
+  <div id="drawer" class="drawer" hidden>
+    <div class="drawer-panel">
+      <button class="close" id="drawerClose" aria-label="Close">×</button>
+      <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
